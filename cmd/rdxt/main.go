@@ -26,9 +26,10 @@ const usage = `rdxt: Markdown, made for Rex.
 
 Usage:
   rdxt FILE                  open FILE here
-  rdxt open [--float|--split|--tab] FILE
+  rdxt open [--float|--split|--tab] [--session ID] FILE
                              open FILE in Rex: beside you (the default in a
-                             Rex pane), floating, or in a new tab
+                             Rex pane), floating, or in a new tab; --session
+                             picks the session (an ID or label, see rex ls)
   rdxt new [--template T] NAME
                              create a document and open it ready to edit;
                              templates: blank, plan, notes, dok
@@ -157,11 +158,12 @@ func openCmd(args []string) error {
 	// document handler: it opens where `rdxt setup --open` said.
 	click := fs.Bool("click", false, "")
 	source := fs.Bool("source", false, "")
+	session := fs.String("session", "", "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: rdxt open [--float|--split|--tab] [--source] FILE")
+		return fmt.Errorf("usage: rdxt open [--float|--split|--tab] [--session ID] [--source] FILE")
 	}
 	path, err := filepath.Abs(fs.Arg(0))
 	if err != nil {
@@ -170,6 +172,10 @@ func openCmd(args []string) error {
 	if _, err := os.Stat(path); err != nil {
 		return err
 	}
+	// A shell started by a program in a Rex pane may not have the pane's
+	// environment; find it on a parent process.
+	rex.Adopt()
+	rex.SetTarget(*session)
 	where := rex.Float
 	switch {
 	case *split:
@@ -181,7 +187,7 @@ func openCmd(args []string) error {
 		if setup.OpenIn() == "pane" {
 			where = rex.Beside
 		}
-	case os.Getenv("REX_BLOCK") != "":
+	case os.Getenv("REX_BLOCK") != "" && *session == "":
 		where = rex.Split // from a Rex pane (an agent, a shell): beside it
 	}
 	run := []string{path}
@@ -189,11 +195,22 @@ func openCmd(args []string) error {
 		run = []string{"--source", path}
 	}
 	if !rex.Available() {
-		// No Rex: open right here when there's a terminal.
+		// No Rex session to open in: open right here when there's a terminal.
 		if term.IsTerminal(int(os.Stdout.Fd())) {
 			return tui.RunWith(path, tui.RunOptions{Source: *source})
 		}
-		return fmt.Errorf("Rex isn't running, and there's no terminal to open %s in", filepath.Base(path))
+		name := filepath.Base(path)
+		switch err := rex.Why(); err {
+		case rex.ErrNoServer:
+			return fmt.Errorf("Rex isn't running, and there's no terminal to open %s in", name)
+		case rex.ErrNoSessions:
+			return fmt.Errorf("Rex is running but has no sessions to open %s in", name)
+		case rex.ErrAmbiguous:
+			return fmt.Errorf("this shell isn't inside a Rex session (no Rex environment found), and Rex has more than one session.\n"+
+				"Run from a Rex pane, or pass --session ID (see: rex ls): rdxt open --session ID %s", path)
+		default:
+			return err
+		}
 	}
 	if err := rex.Open(where, self(), run, filepath.Dir(path), filepath.Base(path)); err != nil {
 		return err

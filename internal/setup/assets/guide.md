@@ -15,6 +15,9 @@ How:
   keeps the focus on you. It prints the path when it worked.
 - `rdxt open --float FILE` opens it in a floating window over the user's
   tab instead, for a quick look. `--tab` opens a new tab.
+- If your shell wasn't started by Rex (another tool started it) and rdxt
+  says it can't tell which session to use, pass `--session ID` with an ID
+  or label from `rex ls`.
 - `rdxt new --template plan|notes|dok|blank --dir DIR NAME --no-open`
   creates a document from a template and prints its path. Fill it in, then
   `rdxt open` it.
