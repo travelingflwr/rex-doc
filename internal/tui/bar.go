@@ -318,6 +318,7 @@ var helpKeys = [][2]string{
 	{"e  Esc", "Source mode, back to View"},
 	{"E", "edit in Neovim"},
 	{"tap ( )", "tick a task (u undoes)"},
+	{"drag", "select text and copy it"},
 	{"r", "reload"},
 	{"Esc", "clear selection; closes a floating window"},
 	{"q", "quit"},

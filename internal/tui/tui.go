@@ -60,6 +60,8 @@ type viewer struct {
 	state state
 	// sel is the selected link (index into doc.Links), or -1.
 	sel int
+	// tsel is the text selected by dragging, or nil.
+	tsel *textSel
 	// back and fwd are the history stacks.
 	back, fwd []place
 
@@ -150,9 +152,9 @@ func RunWith(path string, opts RunOptions) error {
 	defer term.Restore(int(in.Fd()), old)
 	v.inFd, v.oldState = int(in.Fd()), old
 
-	// Alternate screen, hidden cursor, mouse clicks and wheel (SGR encoding).
-	v.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
-	defer v.write("\x1b[?1006l\x1b[?1000l\x1b[0 q\x1b[?25h\x1b[?1049l")
+	// Alternate screen, hidden cursor, mouse clicks, drags and wheel (SGR encoding).
+	v.write("\x1b[?1049h\x1b[?25l" + mouseOn)
+	defer v.write(mouseOff + "\x1b[0 q\x1b[?25h\x1b[?1049l")
 
 	if v.rich {
 		v.images = newImageState()
@@ -267,6 +269,7 @@ func (v *viewer) relayout() {
 	}
 	opts.ScreenRows = v.height
 	v.doc = doc.Render(v.src, v.width, opts)
+	v.tsel = nil
 	v.forgetImages()
 	if anchor >= 0 {
 		v.top = v.doc.LineForSrc(anchor)
@@ -361,6 +364,22 @@ func (v *viewer) input(b []byte) bool {
 
 func (v *viewer) mouse(btn, x, y int, press bool) {
 	top := v.topH()
+	// Dragging in View mode selects text, and letting go copies it.
+	if v.mode != sourceMode && v.state == reading {
+		switch b := btn &^ (4 | 8 | 16); {
+		case b == 0 && press:
+			v.tsel = nil
+			if y >= top && y-top < v.rows() {
+				v.selPress(x, y-top)
+			}
+			return
+		case b == 32:
+			v.selDrag(x, y-top)
+			return
+		case b == 0 && !press && v.selRelease():
+			return
+		}
+	}
 	if btn&^(4|8|16) == 0 && !press && y < top {
 		if v.state == reading || v.state == helping || v.state == outlining {
 			was := v.state
@@ -520,8 +539,12 @@ func (v *viewer) key(k string) bool {
 		// In a floating window, Esc with nothing to clear closes it: a
 		// quick peek, gone as fast as it came.
 		// Not right after Esc left Source mode, so a double Esc stays.
-		if v.floating && !leftSource && v.sel < 0 && v.query == "" && !v.dirty() {
+		if v.floating && !leftSource && v.tsel == nil && v.sel < 0 && v.query == "" && !v.dirty() {
 			return true
+		}
+		if v.tsel != nil {
+			v.tsel = nil
+			break
 		}
 		v.sel = -1
 		v.query, v.matches = "", nil
@@ -1065,6 +1088,7 @@ func (v *viewer) overlays() map[int][]doc.Overlay {
 		}
 		return out
 	}
+	v.selOverlays(out)
 	if v.sel >= 0 {
 		for _, r := range v.doc.LinkRuns() {
 			if r.Link == v.sel && inView(r.Line) {

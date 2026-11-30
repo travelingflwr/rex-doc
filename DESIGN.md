@@ -161,6 +161,7 @@ Layout is redone on resize, and your place stays put.
 ## Navigation
 
 - **Scrolling:** `j/k`, `Ctrl-d/u`, `Space/b`, `g/G`, plus the mouse wheel and touch (through the terminal's mouse reporting)
+- **Selecting text:** rdxt has the mouse, and not every terminal lets you select text while a program does, so rdxt selects text itself. Drag across text in View mode to highlight it, and letting go copies it to the clipboard with OSC 52, which works over SSH too. Dragging past the top or bottom scrolls. A click that doesn't move still follows links and ticks tasks, and Esc clears the selection. The copy is the text as shown, without images.
 - **Headings:** `]]` / `[[` jump to the next or previous heading. `o` opens the outline.
 - **Search:** `/`, then `n` / `N`
 - **Links:**
@@ -236,6 +237,5 @@ Rex 0.1.0-preview.21 on macOS, using `scripts/probe.py` and `scripts/mouse-probe
 
 ## Open questions
 
-- **Text selection for copying:** tabled for later. Rex keeps Shift-click for itself, so Shift-drag may already select text while rdxt has the mouse.
 - **"Silent" edits in View mode:** should interactive elements change the file directly from View mode? Toggling a task checkbox is the first example. Others could be ticking off a review item or editing a frontmatter value. If yes, each one needs a visible flash ("saved") and an undo.
 - **Resizing on iPad:** Rex on iPad doesn't seem to send SIGWINCH, so rdxt now also checks the size every 400 ms.

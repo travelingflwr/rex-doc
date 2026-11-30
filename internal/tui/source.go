@@ -134,7 +134,7 @@ func (v *viewer) openNeovim(line int) {
 		}
 	}
 	// Step aside: normal screen, cooked terminal, run the editor, come back.
-	v.write("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+	v.write(mouseOff + "\x1b[?25h\x1b[?1049l")
 	term.Restore(v.inFd, v.oldState)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -146,7 +146,7 @@ func (v *viewer) openNeovim(line int) {
 	if st, e := term.MakeRaw(v.inFd); e == nil {
 		v.oldState = st
 	}
-	v.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+	v.write("\x1b[?1049h\x1b[?25l" + mouseOn)
 	if err != nil {
 		v.setFlash("editor: " + err.Error())
 	}
