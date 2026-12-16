@@ -50,6 +50,12 @@ Press `?` in rdxt for every key.
 |---|---|---|
 | ![Source mode with syntax colors and line numbers](docs/screenshots/source.png) | ![Search with every match highlighted](docs/screenshots/search.png) | ![The outline of a document](docs/screenshots/outline.png) |
 
+## In the place of a pane
+
+`rdxt open --swap notes.md` opens the document where your pane is, and your pane leaves the window but keeps running: an agent keeps working out of sight. Press `q`, or close rdxt's pane, and your pane comes back in its place. `--in-place-of BLOCK` does the same for another pane, by its Rex block ID.
+
+[rex-tree](https://github.com/travelingflwr/rex-tree), the live file tree for Claude Code in Rex, opens Markdown this way: press Enter on a `.md` file in the tree and rdxt takes Claude's place until you quit. Code files open the same way in your editor.
+
 ## The idea
 
 - **View mode** (the default): the rendered document. Links to other `.md`, `.dok` and `.txt` files open in place, with Back and Forward.
