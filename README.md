@@ -34,6 +34,7 @@ Or download a build for macOS or Linux from [Releases](https://github.com/travel
 ```sh
 rdxt notes.md                    # read it here
 rdxt open --float notes.md       # in a floating Rex window (--split, --tab)
+rdxt open --swap notes.md        # in the place of this pane, which comes back when you quit
 rdxt new --template plan fix-login
 ```
 

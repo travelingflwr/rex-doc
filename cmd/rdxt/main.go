@@ -30,6 +30,9 @@ Usage:
                              open FILE in Rex: beside you (the default in a
                              Rex pane), floating, or in a new tab; --session
                              picks the session (an ID or label, see rex ls)
+  rdxt open --swap FILE      open FILE in the place of this pane, which keeps
+                             running out of sight and comes back when you
+                             quit; --in-place-of BLOCK swaps out another pane
   rdxt new [--template T] NAME
                              create a document and open it ready to edit;
                              templates: blank, plan, notes, dok
@@ -97,6 +100,8 @@ func main() {
 	fs.BoolVar(&showVersion, "v", false, "")
 	fs.BoolVar(&showVersion, "version", false, "")
 	fs.StringVar(&imagePath, "image", "", "")
+	var backTo string
+	fs.StringVar(&backTo, "back-to", "", "") // the pane rdxt stands in for (rdxt open --in-place-of)
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return
@@ -121,6 +126,12 @@ func main() {
 			noColor = true
 		}
 		exit(printDoc(path, width, !noColor))
+	}
+	if backTo != "" {
+		rex.RestoreOnSignal(backTo)
+		err := tui.RunWith(path, tui.RunOptions{Source: source})
+		rex.Restore(backTo)
+		exit(err)
 	}
 	exit(tui.RunWith(path, tui.RunOptions{Source: source}))
 }
@@ -159,11 +170,13 @@ func openCmd(args []string) error {
 	click := fs.Bool("click", false, "")
 	source := fs.Bool("source", false, "")
 	session := fs.String("session", "", "")
+	inPlaceOf := fs.String("in-place-of", "", "")
+	swap := fs.Bool("swap", false, "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: rdxt open [--float|--split|--tab] [--session ID] [--source] FILE")
+		return fmt.Errorf("usage: rdxt open [--float|--split|--tab|--swap|--in-place-of BLOCK] [--session ID] [--source] FILE")
 	}
 	path, err := filepath.Abs(fs.Arg(0))
 	if err != nil {
@@ -211,6 +224,19 @@ func openCmd(args []string) error {
 		default:
 			return err
 		}
+	}
+	if *swap && *inPlaceOf == "" {
+		*inPlaceOf = os.Getenv("REX_BLOCK")
+		if *inPlaceOf == "" {
+			return fmt.Errorf("--swap opens in the place of this Rex pane, and this isn't one")
+		}
+	}
+	if *inPlaceOf != "" {
+		if err := rex.OpenInPlaceOf(*inPlaceOf, self(), run, filepath.Dir(path), filepath.Base(path)); err != nil {
+			return err
+		}
+		fmt.Println(path)
+		return nil
 	}
 	if err := rex.Open(where, self(), run, filepath.Dir(path), filepath.Base(path)); err != nil {
 		return err
