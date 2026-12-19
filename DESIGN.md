@@ -83,7 +83,7 @@ Target: everything **Software Mansion's enriched-markdown** supports, so the sam
 - **CommonMark** plus **GFM**: tables, task lists, strikethrough, autolinks and footnotes
 - **GitHub alerts**: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`
 - **YAML frontmatter**, **hidden by default in View mode.** `m` shows it as a card at the top: a rounded box titled "frontmatter", with keys in a column and values beside them (lists joined with commas). When it's hidden, the status line shows `m frontmatter` as a hint. Most editors show frontmatter badly in their preview, so it should look deliberate. `rdxt -p` always prints it.
-- **Math**: inline and block, with a best-effort Unicode version in the view and always shown exactly in Source
+- **Math**: display math (`$$…$$`, ```` ```math ````) typeset by star-tex, a pure Go TeX, and shown as a picture in Rex, made in the background and cached. Plain TeX underneath, so common LaTeX is translated first (matrices, `cases`, `\text`, `\mathbb` as bold). Inline `$…$` (Pandoc's rules, so prices aren't math) and display math outside Rex are a Unicode version. Source always shows it exactly
 - **`:::` directives** (the generic directive syntax that T3 Code, MyST and Comark use). These are also the extension point for later features.
 
 ### Dok

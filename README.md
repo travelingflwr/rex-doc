@@ -66,6 +66,7 @@ Press `?` in rdxt for every key.
 - **Plain text too:** `.txt` files are shown as written, with columns kept and long lines wrapped.
 - **Your Rex config, checked:** open `~/.config/rex/init.lua` in rdxt (or *rdxt: Check Rex Config* in the palette), and Rex's own check of it comes first: what it sets up, or each error with its line, and those lines numbered in red. Edit it with `e`; saving checks it again. Other `.lua` files get syntax colors and line numbers, and are never run.
 - **Mermaid diagrams drawn as text:** sequence diagrams, flowcharts (TD, LR, BT, RL) and pie charts, in your theme's colors. Other kinds show as a picture when `mmdc` is installed, or as their source.
+- **Math typeset by TeX:** `$$…$$` and ```` ```math ```` blocks are drawn as pictures in Rex, typeset by a TeX engine built into rdxt (nothing to install), and LaTeX's matrices, `cases`, `\text` and `\frac` work. Inline `$…$` reads as text, like `E = mc²` or `α ≤ ½`, and `$5` stays a price. Outside Rex, display math is text too.
 
 ## ⭐ Like it? Star it
 

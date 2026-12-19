@@ -25,7 +25,7 @@ const (
 )
 
 var md = goldmark.New(
-	goldmark.WithExtensions(extension.GFM, extension.Footnote, meta.Meta),
+	goldmark.WithExtensions(extension.GFM, extension.Footnote, meta.Meta, mathExtension),
 	goldmark.WithParserOptions(parser.WithAttribute()),
 )
 
@@ -180,6 +180,8 @@ func (l *layout) block(n ast.Node, first, rest []Span) {
 		l.code(n, lang, first, rest)
 	case *ast.CodeBlock:
 		l.code(n, "", first, rest)
+	case *MathBlock:
+		l.displayMath(n.Value(l.src), l.srcOf(n), first, rest)
 	case *ast.ThematicBreak:
 		rule := strings.Repeat("─", l.avail(rest))
 		l.emit(Line{Spans: append(clone(first), Span{Text: rule, Style: Plain.With(BrightBlack), Src: -1}), Src: -1})
@@ -457,6 +459,10 @@ func (l *layout) code(n ast.Node, lang string, first, rest []Span) {
 	if strings.EqualFold(lang, "mermaid") && l.diagram(src, start, first, rest) {
 		return
 	}
+	if strings.EqualFold(lang, "math") || strings.EqualFold(lang, "latex") || strings.EqualFold(lang, "tex") && looksLikeMath(src) {
+		l.displayMath(src, start, first, rest)
+		return
+	}
 	gutter := Span{Text: "│ ", Style: Plain.With(BrightBlack), Src: -1}
 	if lang != "" {
 		label := Style{FG: BrightBlack, BG: Default, Italic: true, Link: -1}
@@ -661,6 +667,10 @@ func (l *layout) inline(n ast.Node, st Style, skip int, out *[]Span) {
 				seg := c.Segments.At(i)
 				*out = append(*out, Span{Text: string(seg.Value(l.src)), Style: hs, Src: seg.Start})
 			}
+		case *MathInline:
+			ms := st
+			ms.Italic = true
+			*out = append(*out, Span{Text: strings.ReplaceAll(MathText(string(c.Value)), "\n", " "), Style: ms, Src: c.Start})
 		case *east.TaskCheckBox:
 			// Shown as the list marker instead.
 		case *east.FootnoteLink:
@@ -675,8 +685,24 @@ func (l *layout) inline(n ast.Node, st Style, skip int, out *[]Span) {
 	}
 }
 
-// text appends plain text, turning :rex: into the Rex mark.
+// text appends plain text, dropping the backslash of Markdown's escapes
+// (\* shows *) and turning :rex: into the Rex mark.
 func (l *layout) text(s string, st Style, src int, out *[]Span) {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '\\' && isASCIIPunct(s[i+1]) {
+			l.markText(s[:i], st, src, out)
+			s, src, i = s[i+1:], src+i+1, 0
+		}
+	}
+	l.markText(s, st, src, out)
+}
+
+func isASCIIPunct(c byte) bool {
+	return c >= '!' && c <= '/' || c >= ':' && c <= '@' || c >= '[' && c <= '`' || c >= '{' && c <= '~'
+}
+
+// markText appends plain text, turning :rex: into the Rex mark.
+func (l *layout) markText(s string, st Style, src int, out *[]Span) {
 	for {
 		i := strings.Index(s, ":rex:")
 		if i < 0 {
