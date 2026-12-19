@@ -57,6 +57,36 @@ func (v *viewer) bar() ([]string, []hit) {
 	if !v.rich {
 		return v.plainBar(), nil
 	}
+	// In a narrow pane, such as on a phone, drop the least useful pieces one
+	// at a time until the bar fits: a bar wider than the pane wraps, and
+	// the wrapped row pushes the whole screen up a row.
+	for drop := 0; ; drop++ {
+		line1, hits, fits := v.barLine(drop)
+		if fits || drop >= barDrops {
+			if !fits {
+				// Too narrow even so: cut the row, and the pills it cut.
+				line1 = clipLine(line1, v.width)
+				kept := hits[:0]
+				for _, h := range hits {
+					if h.x1 <= v.width {
+						kept = append(kept, h)
+					}
+				}
+				hits = kept
+			}
+			return []string{line1, v.barRule(), ""}, hits
+		}
+	}
+}
+
+// How many pieces barLine can drop, in this order: the Rex mark, Forward,
+// Float, Help, and then the file name down to an ellipsis. Back, the mode,
+// Outline and Search always stay; they're what a touch screen needs.
+const barDrops = 5
+
+// barLine lays out the bar's first row with drop pieces left out, and says
+// whether it fits in the pane.
+func (v *viewer) barLine(drop int) (string, []hit, bool) {
 	w := v.width
 	var hits []hit
 
@@ -64,13 +94,16 @@ func (v *viewer) bar() ([]string, []hit) {
 	tools := []pillSpec{
 		{" ≡ Outline ", " ≡ ", doc.Cyan, "outline"},
 		{" ⌕ Search ", " ⌕ ", doc.Yellow, "search"},
-		{" ? ", " ? ", doc.Magenta, "help"},
+	}
+	if drop < 4 {
+		tools = append(tools, pillSpec{" ? ", " ? ", doc.Magenta, "help"})
 	}
 	// Floating windows can be docked into the tab, and panes floated.
+	// Dock and close stay: a floating window has no other way back.
 	if v.floating {
 		tools = append(tools, pillSpec{" ⇲ Dock ", " ⇲ ", doc.BrightBlue, "dock"},
 			pillSpec{" ✕ ", " ✕ ", doc.Red, "close"})
-	} else if os.Getenv("REX_BLOCK") != "" {
+	} else if os.Getenv("REX_BLOCK") != "" && drop < 3 {
 		tools = append(tools, pillSpec{" ⇱ ", " ⇱ ", doc.BrightBlack, "float"})
 	}
 	// The mode comes first: View, Source or Insert, with ● for unsaved edits.
@@ -115,18 +148,28 @@ func (v *viewer) bar() ([]string, []hit) {
 	back, bw := pill(" ‹ ", doc.Blue, len(v.back) > 0)
 	left.WriteString(back)
 	hits = append(hits, hit{x, x + bw, "back", 0})
-	x += bw + 1
-	left.WriteString(" ")
-	fwd, fw := pill(" › ", doc.Blue, len(v.fwd) > 0)
-	left.WriteString(fwd)
-	hits = append(hits, hit{x, x + fw, "forward", 0})
-	x += fw
+	x += bw
+	if drop < 2 {
+		left.WriteString(" ")
+		x++
+		fwd, fw := pill(" › ", doc.Blue, len(v.fwd) > 0)
+		left.WriteString(fwd)
+		hits = append(hits, hit{x, x + fw, "forward", 0})
+		x += fw
+	}
 	mark := "  " + doc.RexMark + " "
+	if drop >= 1 {
+		mark = " "
+	}
 	left.WriteString(mark)
 	x += runewidth.StringWidth(mark)
 
 	room := w - barPad*2 - (x - barPad) - rightW - 2
-	crumbs, chits := v.breadcrumb(room, x)
+	minRoom := 4
+	if drop >= 5 {
+		minRoom = 1
+	}
+	crumbs, chits := v.breadcrumb(room, minRoom, x)
 	left.WriteString(crumbs)
 	hits = append(hits, chits...)
 	leftW := x - barPad + visibleWidth(crumbs)
@@ -141,19 +184,50 @@ func (v *viewer) bar() ([]string, []hit) {
 		hits = append(hits, hit{rx, rx + p.w, p.action, 0})
 		rx += p.w
 	}
+	return line1, hits, visibleWidth(line1) <= w
+}
 
-	// A rule shading from magenta to blue to cyan.
-	n := max(w-barPad*2, 0)
+// barRule is a rule under the bar shading from magenta to blue to cyan.
+func (v *viewer) barRule() string {
+	n := max(v.width-barPad*2, 0)
 	seg := n / 3
-	rule := strings.Repeat(" ", barPad) + sgrFG(doc.Magenta) + strings.Repeat("━", seg) + sgrFG(doc.Blue) +
+	return strings.Repeat(" ", barPad) + sgrFG(doc.Magenta) + strings.Repeat("━", seg) + sgrFG(doc.Blue) +
 		strings.Repeat("━", seg) + sgrFG(doc.Cyan) + strings.Repeat("━", n-2*seg) + "\x1b[0m"
-	return []string{line1, rule, ""}, hits
+}
+
+// clipLine cuts s to at most w columns, keeping its escape sequences, so it
+// can never wrap.
+func clipLine(s string, w int) string {
+	var b strings.Builder
+	used, esc, full := 0, false, false
+	for _, r := range s {
+		switch {
+		case esc:
+			b.WriteRune(r)
+			if r >= 0x40 && r <= 0x7e && r != '[' {
+				esc = false
+			}
+			continue
+		case r == 0x1b:
+			esc = true
+			b.WriteRune(r)
+			continue
+		}
+		rw := runewidth.RuneWidth(r)
+		if full || used+rw > w {
+			full = true // drop the rest of the text, but keep escapes so styles reset
+			continue
+		}
+		used += rw
+		b.WriteRune(r)
+	}
+	return b.String() + "\x1b[0m"
 }
 
 // breadcrumb shows where you've been and where you are, as far as fits in
-// room columns. Earlier documents are dim and clickable; the current one is
+// room columns, and at least minRoom. Earlier documents are dim and clickable; the current one is
 // bold.
-func (v *viewer) breadcrumb(room, x int) (string, []hit) {
+func (v *viewer) breadcrumb(room, minRoom, x int) (string, []hit) {
 	type crumb struct {
 		name  string
 		steps int // how many times to go back to reach it
@@ -171,7 +245,7 @@ func (v *viewer) breadcrumb(room, x int) (string, []hit) {
 		last = v.back[i].path
 	}
 	sep := sgrFG(doc.BrightBlack) + " › " + "\x1b[0m"
-	current := "\x1b[1m" + runewidth.Truncate(doc.Safe(filepath.Base(v.path)), max(room, 4), "…") + "\x1b[0m"
+	current := "\x1b[1m" + runewidth.Truncate(doc.Safe(filepath.Base(v.path)), max(room, minRoom), "…") + "\x1b[0m"
 	used := visibleWidth(current)
 	// Add earlier crumbs from the nearest back while they fit.
 	var parts []string
